@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Mushroom IoT PRO</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+      background: #0f172a;
+      color: white;
+    }
+
+    .card {
+      background: #1e293b;
+      padding: 15px;
+      margin: 10px;
+      border-radius: 10px;
+      display: inline-block;
+      width: 160px;
+    }
+
+    canvas {
+      max-width: 95%;
+      margin-top: 20px;
+      background: #1e293b;
+      border-radius: 10px;
+    }
+
+    button {
+      font-size: 18px;
+      padding: 12px 20px;
+      margin: 10px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+    }
+
+    .btnOn { background: green; color: white; }
+    .btnOff { background: red; color: white; }
+  </style>
+</head>
+
+<body>
+
+<h2>🌱 Smart Mushroom IoT PRO</h2>
+
+<!-- CARD (SUDAH DIBERSIHKAN) -->
+<div class="card"><h4>Suhu</h4><h2 id="suhu">--</h2></div>
+<div class="card"><h4>Kelembapan</h4><h2 id="hum">--</h2></div>
+
+<!-- KONTROL POMPA -->
+<h3>Kontrol Pompa</h3>
+<button class="btnOn" onclick="setPompa(1)">💧 ON</button>
+<button class="btnOff" onclick="setPompa(0)">⛔ OFF</button>
+
+<h3 id="statusPompa">Status: OFF</h3>
+
+<!-- CHART REALTIME -->
+<h3>Grafik Realtime</h3>
+<canvas id="chart"></canvas>
+
+<!-- HISTORY -->
+<h3>Grafik History</h3>
+<canvas id="chartHistory"></canvas>
+
+<script>
+
+/* ================= FIREBASE ================= */
+var firebaseConfig = {
+  apiKey: "ISI_API_KEY_KAMU",
+  authDomain: "web-jamur-pintar.firebaseapp.com",
+  databaseURL: "https://web-jamur-pintar-default-rtdb.asia-southeast1.firebasedatabase.app/",
+  projectId: "web-jamur-pintar",
+};
+
+firebase.initializeApp(firebaseConfig);
+var db = firebase.database();
+
+/* ================= CHART REALTIME ================= */
+let labels = [], suhu = [], hum = [];
+
+let chart = new Chart(document.getElementById("chart"), {
+  type: 'line',
+  data: {
+    labels: labels,
+    datasets: [
+      { label: 'Suhu', data: suhu, borderColor: 'red' },
+      { label: 'Kelembapan', data: hum, borderColor: 'blue' }
+    ]
+  }
+});
+
+/* ================= REALTIME SENSOR ================= */
+db.ref("sensor").on("value", snap => {
+  let d = snap.val();
+  if (!d) return;
+
+  document.getElementById("suhu").innerText = d.suhu + " °C";
+  document.getElementById("hum").innerText = d.kelembapan + " %";
+
+  let time = new Date().toLocaleTimeString();
+
+  if (labels.length > 10) {
+    labels.shift();
+    suhu.shift();
+    hum.shift();
+  }
+
+  labels.push(time);
+  suhu.push(d.suhu);
+  hum.push(d.kelembapan);
+
+  chart.update();
+});
+
+/* ================= POMPA ================= */
+function setPompa(val) {
+  db.ref("kontrol/pompa").set(val);
+}
+
+/* ================= STATUS POMPA ================= */
+db.ref("kontrol/pompa").on("value", snap => {
+  let val = snap.val();
+
+  document.getElementById("statusPompa").innerText =
+    val == 1 ? "💧 ON" : "⛔ OFF";
+
+  document.getElementById("statusPompa").style.color =
+    val == 1 ? "lime" : "red";
+});
+
+/* ================= HISTORY ================= */
+let chartHistory = new Chart(document.getElementById("chartHistory"), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      { label: 'Suhu', data: [], borderColor: 'red' },
+      { label: 'Kelembapan', data: [], borderColor: 'blue' }
+    ]
+  }
+});
+
+function loadHistory() {
+  db.ref("history").limitToLast(20).once("value", snap => {
+
+    let labels = [], suhu = [], hum = [];
+
+    snap.forEach(child => {
+      let d = child.val();
+      let t = new Date().toLocaleTimeString();
+
+      labels.push(t);
+      suhu.push(d.suhu ?? 0);
+      hum.push(d.kelembapan ?? 0);
+    });
+
+    chartHistory.data.labels = labels;
+    chartHistory.data.datasets[0].data = suhu;
+    chartHistory.data.datasets[1].data = hum;
+
+    chartHistory.update();
+  });
+}
+
+loadHistory();
+
+</script>
+
+</body>
+</html>
